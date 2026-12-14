@@ -31,34 +31,43 @@ interface Candidate {
 export function collectFacts(value: unknown, into: number[] = []): number[] {
   if (typeof value === 'number' && Number.isFinite(value)) into.push(value);
   else if (typeof value === 'string')
-    for (const c of numbersIn(value)) into.push(...c.map((x) => x.value));
+    for (const n of numbersIn(value)) into.push(...n.readings.map((r) => r.value));
   else if (Array.isArray(value)) for (const v of value) collectFacts(v, into);
   else if (value !== null && typeof value === 'object')
     for (const v of Object.values(value)) collectFacts(v, into);
   return into;
 }
 
+export interface FoundNumber {
+  token: string;
+  /** One reading per plausible notation: "1,234" is 1234 in English and 1.234 in Turkish. */
+  readings: Candidate[];
+}
+
 /**
- * Numbers in free text. Each token can be read in English ("1,234.5") or Turkish ("1.234,5") notation, so it yields
- * one or two candidate values. Identifier-like tokens (dates, case ids, SKUs: "2026-12-12", "NRD-2026-1207") are not
- * numbers a reader would take as amounts and are skipped.
+ * Numbers in free text, with their notation readings and any scale word ("233 bin", "1.2 million", "36K").
+ * Identifier-like tokens (dates, times, case ids, SKUs: "2026-12-12", "#35", "RIM-26") are not amounts and are skipped.
  */
-export function numbersIn(text: string): Candidate[][] {
-  const out: Candidate[][] = [];
-  for (const raw of text.split(/\s+/)) {
-    const token = raw.replace(/^[^\d\-+]+|[^\d\p{L}]+$/gu, '').replace(/^\+/, '');
-    if (token === '' || /\d-\d|[:/#]|\p{L}\d|\d\p{L}+\d/u.test(token) || /^\p{L}/u.test(token))
-      continue;
-    const suffixMatch = /^(-?[\d.,]+)(\p{L}+)?$/u.exec(token);
-    if (!suffixMatch) continue;
-    const [, digits, suffix] = suffixMatch as unknown as [string, string, string | undefined];
-    const scale = suffix === undefined ? 1 : SUFFIX[suffix.toLocaleLowerCase('tr')];
-    if (scale === undefined) continue; // "3x", "12th" and other unit-like tokens
-    const readings = interpretations(digits)
-      .map((r) => ({ value: r.value * scale, tolerance: 0.5 * 10 ** -r.decimals * scale }))
-      .filter((r) => Number.isFinite(r.value));
-    if (readings.length > 0) out.push(readings);
-  }
+export function numbersIn(text: string): FoundNumber[] {
+  const out: FoundNumber[] = [];
+  const tokens = text.split(/\s+/);
+  tokens.forEach((raw, i) => {
+    const trimmed = raw.replace(/^[*_`"'(\[{~≈]+|[*_`"')\]},.;:!?]+$/gu, '');
+    if (!/\d/.test(trimmed) || /[#:/]|\d-\d|\p{L}[-_]?\d/u.test(trimmed)) return;
+    const token = trimmed.replace(/^[^\d-]+/u, '').replace(/%$/, '');
+    const match = /^(-?\d[\d.,]*)(\p{L}+)?$/u.exec(token);
+    if (!match) return;
+    const [, digits, attached] = match as unknown as [string, string, string | undefined];
+    const next = (tokens[i + 1] ?? '').replace(/[^\p{L}]/gu, '').toLocaleLowerCase('tr');
+    const word = attached ?? (next in SUFFIX ? next : undefined);
+    const scale = word === undefined ? 1 : SUFFIX[word.toLocaleLowerCase('tr')];
+    if (scale === undefined) return; // "3x", "12th" and other unit-like tokens
+    const readings = interpretations(digits).map((r) => ({
+      value: r.value * scale,
+      tolerance: 0.5 * 10 ** -r.decimals * scale,
+    }));
+    if (readings.length > 0) out.push({ token: trimmed, readings });
+  });
   return out;
 }
 
@@ -88,23 +97,21 @@ export function checkGrounding(
   question = '',
 ): GroundingReport {
   const facts = collectFacts(toolResults);
-  for (const c of numbersIn(question)) facts.push(...c.map((x) => x.value));
-  const known = facts.flatMap((f) => [f, Math.abs(f)]);
+  for (const n of numbersIn(question)) facts.push(...n.readings.map((r) => r.value));
+  const known = facts.map((f) => Math.abs(f));
   const ungrounded: string[] = [];
   let checked = 0;
-  const tokens = answer.split(/\s+/);
-  for (const token of tokens) {
-    for (const readings of numbersIn(token)) {
-      const structural = readings.every(
-        (r) => Number.isInteger(r.value) && Math.abs(r.value) <= STRUCTURAL_MAX,
-      );
-      if (structural) continue;
-      checked += 1;
-      const ok = readings.some((r) =>
-        known.some((k) => Math.abs(Math.abs(k) - Math.abs(r.value)) <= r.tolerance + 1e-9),
-      );
-      if (!ok) ungrounded.push(token.replace(/[*_`()]/g, ''));
-    }
+  for (const { token, readings } of numbersIn(answer)) {
+    const structural = readings.every(
+      (r) => Number.isInteger(r.value) && Math.abs(r.value) <= STRUCTURAL_MAX,
+    );
+    if (structural) continue;
+    checked += 1;
+    // sign-insensitive: "-62,500.92 unmatched" and "62,500.92 short" state the same fact
+    const ok = readings.some((r) =>
+      known.some((k) => Math.abs(k - Math.abs(r.value)) <= r.tolerance + 1e-9),
+    );
+    if (!ok) ungrounded.push(token);
   }
   return { grounded: ungrounded.length === 0, checked, ungrounded };
 }

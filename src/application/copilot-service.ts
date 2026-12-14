@@ -144,7 +144,8 @@ export class CopilotService {
     }
 
     const lang = detectLanguage(text);
-    const results = steps.filter((s) => s.ok).map((s) => s.result);
+    // Facts an answer may cite: tool results, and the error messages of failed tools ("timed out after 3000 ms").
+    const results = steps.map((s) => (s.ok ? s.result : s.error));
     let answer = draft ?? '';
     let grounding = checkGrounding(answer, results, text);
     let fallback = false;
