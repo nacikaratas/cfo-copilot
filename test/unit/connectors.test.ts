@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { UpstreamError } from '../../src/domain/errors';
 import { liveConnectors } from '../../src/infrastructure/connectors/factory';
-import { FetchHttp, RecordingHttp, ReplayHttp } from '../../src/infrastructure/connectors/http';
+import {
+  FetchHttp,
+  joinUrl,
+  RecordingHttp,
+  ReplayHttp,
+} from '../../src/infrastructure/connectors/http';
 import { snapshot } from '../support/memory';
 
 const json = (body: unknown, status = 200) =>
@@ -107,5 +112,17 @@ describe('service connectors', () => {
     await recorder.get('/x?y=1', z.object({ v: z.number() }));
     expect(recorder.recording).toEqual({ '/x?y=1': { v: 1 } });
     expect(recorder.service).toBe('stock');
+  });
+
+  it('keeps a base path prefix (services behind a reverse proxy)', () => {
+    expect(joinUrl('http://gw/stock/', '/alerts/low-stock')).toBe(
+      'http://gw/stock/alerts/low-stock',
+    );
+    expect(joinUrl('http://stock:3000', '/alerts/low-stock')).toBe(
+      'http://stock:3000/alerts/low-stock',
+    );
+    expect(joinUrl('http://gw/fraud', 'v1/cases?status=open')).toBe(
+      'http://gw/fraud/v1/cases?status=open',
+    );
   });
 });

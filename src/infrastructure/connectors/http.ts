@@ -42,21 +42,28 @@ export class FetchHttp implements HttpJson {
   async raw(path: string): Promise<unknown> {
     let response: Response;
     try {
-      response = await this.fetchImpl(new URL(path, this.baseUrl), {
+      response = await this.fetchImpl(joinUrl(this.baseUrl, path), {
         headers: { accept: 'application/json' },
         signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch (error) {
-      const reason =
-        error instanceof Error && error.name === 'TimeoutError'
-          ? `timed out after ${this.timeoutMs} ms`
-          : 'unreachable';
+      // duck-typed: the abort reason is a DOMException, which is not `instanceof Error` in every realm
+      const timedOut = (error as { name?: unknown } | null)?.name === 'TimeoutError';
+      const reason = timedOut ? `timed out after ${this.timeoutMs} ms` : 'unreachable';
       throw new UpstreamError(this.service, `${path} ${reason}`);
     }
     if (!response.ok)
       throw new UpstreamError(this.service, `${path} returned HTTP ${response.status}`);
     return response.json();
   }
+}
+
+/**
+ * "http://gw/stock/" + "/alerts/low-stock" -> "http://gw/stock/alerts/low-stock". `new URL(path, base)` would drop the
+ * base path for an absolute path, which breaks services published behind a reverse proxy under a prefix.
+ */
+export function joinUrl(baseUrl: string, path: string): string {
+  return `${baseUrl.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`;
 }
 
 export type Recording = Record<string, unknown>;
