@@ -7,15 +7,21 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 
 async function main(): Promise<void> {
   const client = new Client({ name: 'mcp-probe', version: '1.0.0' });
-  await client.connect(new StreamableHTTPClientTransport(new URL(process.env.MCP_URL ?? 'http://localhost:3020/mcp')));
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(process.env.MCP_URL ?? 'http://localhost:3020/mcp')),
+  );
   const server = client.getServerVersion();
   console.log(`connected to ${server?.name} ${server?.version}\n`);
 
   const { tools } = await client.listTools();
   console.log('tools/list');
   for (const t of tools) {
-    const args = Object.keys((t.inputSchema.properties as Record<string, unknown> | undefined) ?? {}).join(', ');
-    console.log(`  ${t.name.padEnd(26)} readOnly=${String(t.annotations?.readOnlyHint)}  args: {${args}}`);
+    const args = Object.keys(
+      (t.inputSchema.properties as Record<string, unknown> | undefined) ?? {},
+    ).join(', ');
+    console.log(
+      `  ${t.name.padEnd(26)} readOnly=${String(t.annotations?.readOnlyHint)}  args: {${args}}`,
+    );
   }
   const { prompts } = await client.listPrompts();
   const { resources } = await client.listResources();
