@@ -129,7 +129,10 @@ export default function Page() {
     call<Tool[]>('/v1/tools').then(setTools).catch(() => undefined);
   }, [refreshSide]);
 
-  useEffect(() => bottom.current?.scrollIntoView({ behavior: 'smooth' }), [turns]);
+  useEffect(() => {
+    // braces matter: newer browsers return a Promise from scrollIntoView, which React would take for a cleanup function
+    bottom.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [turns]);
 
   async function ask(question: string) {
     const text = question.trim();
