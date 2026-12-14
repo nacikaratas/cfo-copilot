@@ -1,0 +1,125 @@
+# The whole Ledgerline ecosystem: five services from the earlier projects + cfo-copilot in LIVE mode.
+# Expects the sibling repositories next to this one:
+#   ../ledger-core  ../stockwise  ../reconcile-ai  ../fraudshield  ../procurepilot
+# Start:  docker compose -f docker-compose.ecosystem.yml up -d --build
+# Seed:   ./scripts/seed-ecosystem.sh   (demo data through each service's public API)
+# Ports:  ledger 4101 · stock 4102 · reconcile 4103 · fraud 4104 · procure 4105 · copilot api 3020 / web 3021
+
+x-pg: &pg
+  image: postgres:16-alpine
+  environment: &pg-env
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: postgres
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U postgres"]
+    interval: 3s
+    timeout: 3s
+    retries: 30
+
+services:
+  # ---- Day 01: ledger-core (double-entry ledger) ------------------------------------------------
+  ledger-db:
+    <<: *pg
+    environment: { <<: *pg-env, POSTGRES_DB: ledger }
+  ledger-api:
+    build: ../ledger-core
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@ledger-db:5432/ledger
+      BASE_CURRENCY: TRY
+      PORT: "3000"
+    ports: ["4101:3000"]
+    depends_on: { ledger-db: { condition: service_healthy } }
+
+  # ---- Day 05: stockwise (inventory, costing, forecasting) --------------------------------------
+  stock-db:
+    <<: *pg
+    environment: { <<: *pg-env, POSTGRES_DB: stockwise }
+  stock-forecast:
+    build: ../stockwise/forecast
+  stock-api:
+    build: ../stockwise
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@stock-db:5432/stockwise
+      FORECAST_URL: http://stock-forecast:8000
+      PORT: "3000"
+    ports: ["4102:3000"]
+    depends_on: { stock-db: { condition: service_healthy }, stock-forecast: { condition: service_started } }
+
+  # ---- Day 10: reconcile-ai (bank reconciliation) -----------------------------------------------
+  recon-db:
+    <<: *pg
+    image: pgvector/pgvector:pg16
+    environment: { <<: *pg-env, POSTGRES_DB: reconcile }
+  recon-matcher:
+    build: { context: ../reconcile-ai, dockerfile: matcher/Dockerfile }
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@recon-db:5432/reconcile
+    depends_on: { recon-db: { condition: service_healthy } }
+  recon-api:
+    build: { context: ../reconcile-ai, dockerfile: gateway/Dockerfile }
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@recon-db:5432/reconcile
+      MATCHER_URL: http://recon-matcher:8003
+      DEMO_ENABLED: "true"
+    ports: ["4103:3003"]
+    depends_on: { recon-db: { condition: service_healthy }, recon-matcher: { condition: service_healthy } }
+
+  # ---- Day 11: fraudshield (real-time fraud scoring) --------------------------------------------
+  fraud-db:
+    <<: *pg
+    environment: { <<: *pg-env, POSTGRES_DB: fraudshield }
+  fraud-redis:
+    image: redis:7-alpine
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 3s, timeout: 3s, retries: 30 }
+  fraud-api:
+    build: { context: ../fraudshield, dockerfile: api/Dockerfile }
+    environment: &fraud-env
+      DATABASE_URL: postgresql://postgres:postgres@fraud-db:5432/fraudshield
+      REDIS_URL: redis://fraud-redis:6379/0
+    ports: ["4104:8000"]
+    depends_on: { fraud-db: { condition: service_healthy }, fraud-redis: { condition: service_healthy } }
+  fraud-worker:
+    build: { context: ../fraudshield, dockerfile: api/Dockerfile }
+    command: ["python", "-m", "fraudshield", "worker"]
+    environment: *fraud-env
+    depends_on: { fraud-api: { condition: service_healthy } }
+
+  # ---- Day 13: procurepilot (procure-to-pay) ----------------------------------------------------
+  proc-db:
+    <<: *pg
+    environment: { <<: *pg-env, POSTGRES_DB: procurepilot }
+  proc-api:
+    build: ../procurepilot
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@proc-db:5432/procurepilot
+      PORT: "3010"
+      SEED_DEMO: "true"
+    ports: ["4105:3010"]
+    depends_on: { proc-db: { condition: service_healthy } }
+
+  # ---- Day 15: cfo-copilot (this repo) in live mode ---------------------------------------------
+  copilot-db:
+    <<: *pg
+    environment: { <<: *pg-env, POSTGRES_DB: copilot }
+  copilot-api:
+    build: .
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@copilot-db:5432/copilot
+      PORT: "3020"
+      CORS_ORIGINS: http://localhost:3021
+      CONNECTOR_MODE: live
+      LEDGER_URL: http://ledger-api:3000
+      STOCK_URL: http://stock-api:3000
+      RECONCILE_URL: http://recon-api:3003
+      FRAUD_URL: http://fraud-api:8000
+      PROCURE_URL: http://proc-api:3010
+      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gemini-2.0-flash}
+    ports: ["3020:3020"]
+    depends_on: { copilot-db: { condition: service_healthy } }
+  copilot-web:
+    build: { context: ./web, args: { NEXT_PUBLIC_API_URL: http://localhost:3020 } }
+    ports: ["3021:3021"]
+    depends_on: [copilot-api]
