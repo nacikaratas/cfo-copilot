@@ -177,12 +177,10 @@ export class McpController {
 
   @All()
   notAllowed(@Res() res: Response): void {
-    res
-      .status(405)
-      .json({
-        jsonrpc: '2.0',
-        error: { code: -32000, message: 'Method not allowed (stateless server: POST only)' },
-        id: null,
-      });
+    res.status(405).json({
+      jsonrpc: '2.0',
+      error: { code: -32000, message: 'Method not allowed (stateless server: POST only)' },
+      id: null,
+    });
   }
 }

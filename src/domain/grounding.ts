@@ -52,7 +52,7 @@ export function numbersIn(text: string): FoundNumber[] {
   const out: FoundNumber[] = [];
   const tokens = text.split(/\s+/);
   tokens.forEach((raw, i) => {
-    const trimmed = raw.replace(/^[*_`"'(\[{~≈]+|[*_`"')\]},.;:!?]+$/gu, '');
+    const trimmed = raw.replace(/^[*_`"'([{~≈]+|[*_`"')\]},.;:!?]+$/gu, '');
     if (!/\d/.test(trimmed) || /[#:/]|\d-\d|\p{L}[-_]?\d/u.test(trimmed)) return;
     const token = trimmed.replace(/^[^\d-]+/u, '').replace(/%$/, '');
     const match = /^(-?\d[\d.,]*)(\p{L}+)?$/u.exec(token);
