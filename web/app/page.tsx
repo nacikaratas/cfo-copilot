@@ -145,12 +145,13 @@ export default function Page() {
       const a = await call<Answer>('/v1/chat', 'POST', { message: text, conversationId: conversationId ?? undefined });
       setConversationId(a.conversationId);
       setTurns((t) => [...t, { role: 'assistant', content: a.answer, answer: a }]);
-      await refreshSide();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
+    // side panels refresh after the answer is shown (a down service makes the health probe wait for its timeout)
+    void refreshSide().catch(() => undefined);
   }
 
   async function open(id: string) {

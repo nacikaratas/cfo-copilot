@@ -72,7 +72,9 @@ await page.waitForSelector('text=ledger-core · day 01');
 await newConversation();
 await ask('Riskli işlem var mı, stoklar ne durumda?');
 await gifFrame();
-await shot('05-partial-outage.png');
+await page.waitForTimeout(3500); // health probe of the stopped service times out
+await page.evaluate(() => window.scrollTo(0, 0));
+await shot('05-partial-outage.png', { fullPage: true });
 execSync('docker start ledgerline-fraud-api-1', { stdio: 'ignore' });
 
 // 6. Swagger

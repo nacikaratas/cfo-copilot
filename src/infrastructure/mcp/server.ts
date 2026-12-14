@@ -54,6 +54,7 @@ export function createMcpServer(
       async (args: Record<string, unknown>, extra) => {
         const raw = extra._meta?.[META.conversationId];
         const conversationId = typeof raw === 'string' ? raw : null;
+        const started = performance.now();
         try {
           const run = await executor.execute(tool.name, args, { caller, conversationId });
           return {
@@ -74,6 +75,11 @@ export function createMcpServer(
                 text: error instanceof Error ? error.message : String(error),
               },
             ],
+            _meta: {
+              [META.source]: connectors.mode,
+              [META.cacheHit]: false,
+              [META.latencyMs]: Math.round(performance.now() - started),
+            },
           };
         }
       },
