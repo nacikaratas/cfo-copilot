@@ -1,0 +1,55 @@
+:root {
+  color-scheme: dark;
+  --bg: #0d1117;
+  --panel: #161b22;
+  --panel2: #1c2230;
+  --line: #30363d;
+  --fg: #e6edf3;
+  --muted: #8b949e;
+  --accent: #58a6ff;
+  --ok: #3fb950;
+  --warn: #d29922;
+  --bad: #f85149;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, sans-serif; }
+.layout { display: grid; grid-template-columns: 290px 1fr 330px; gap: 16px; max-width: 1640px; margin: 0 auto; padding: 16px 20px 32px; min-height: 100vh; }
+header.top { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+h1 { margin: 0; font-size: 22px; color: var(--accent); }
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+.muted { color: var(--muted); }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+section.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; }
+.dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; font-size: 12px; }
+.pill.live { color: var(--ok); border-color: var(--ok); } .pill.replay { color: var(--warn); border-color: var(--warn); }
+.pill.ok { color: var(--ok); border-color: #2a5d34; } .pill.bad { color: var(--bad); border-color: #6e2b2b; } .pill.warn { color: var(--warn); border-color: #6b5416; }
+.conv { display: block; width: 100%; text-align: left; background: none; border: 1px solid transparent; color: var(--fg); padding: 6px 8px; border-radius: 6px; cursor: pointer; font: inherit; }
+.conv:hover, .conv.active { border-color: var(--line); background: var(--panel2); }
+.chat { display: flex; flex-direction: column; min-height: calc(100vh - 90px); }
+.thread { flex: 1; display: flex; flex-direction: column; gap: 14px; }
+.msg { border-radius: 10px; padding: 12px 14px; border: 1px solid var(--line); }
+.msg.user { background: #1f2a3d; align-self: flex-end; max-width: 80%; border-color: #2d4466; }
+.msg.assistant { background: var(--panel); }
+.msg ul { margin: 4px 0 10px; padding-left: 20px; }
+.msg p { margin: 6px 0; }
+.meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; font-size: 12px; }
+.tools { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+details.tool { border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
+details.tool > summary { cursor: pointer; padding: 7px 10px; display: flex; gap: 10px; align-items: center; list-style: none; }
+details.tool > summary::-webkit-details-marker { display: none; }
+details.tool pre { margin: 0; padding: 10px; border-top: 1px solid var(--line); max-height: 320px; overflow: auto; font-size: 12px; }
+.composer { display: flex; gap: 8px; margin-top: 14px; position: sticky; bottom: 0; background: var(--bg); padding-top: 10px; }
+textarea { flex: 1; resize: vertical; min-height: 52px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: inherit; }
+button.primary { background: var(--accent); color: #0d1117; border: 0; border-radius: 8px; padding: 0 18px; font-weight: 600; cursor: pointer; }
+button.primary:disabled { opacity: 0.5; cursor: default; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.chip { background: var(--panel); border: 1px solid var(--line); color: var(--fg); border-radius: 999px; padding: 4px 12px; cursor: pointer; font: inherit; font-size: 12px; }
+.chip:hover { border-color: var(--accent); }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th, td { text-align: right; padding: 4px 4px; border-bottom: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: left; }
+.error { color: var(--bad); }
+.empty { color: var(--muted); padding: 40px 0; text-align: center; }
