@@ -1,4 +1,13 @@
-export const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3020';
+const BUILT_IN = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3020';
+
+/** `?api=http://localhost:3022` points the console at another local API (the guardrail demo); localhost only. */
+function resolveApi(): string {
+  if (typeof window === 'undefined') return BUILT_IN;
+  const override = new URLSearchParams(window.location.search).get('api');
+  return override && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(override) ? override : BUILT_IN;
+}
+
+export const API = resolveApi();
 
 export interface CallMeta {
   source: string;

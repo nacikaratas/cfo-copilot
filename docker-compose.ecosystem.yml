@@ -119,6 +119,24 @@ services:
       LLM_MODEL: ${LLM_MODEL:-gemini-2.0-flash}
     ports: ["3020:3020"]
     depends_on: { copilot-db: { condition: service_healthy } }
+  # `docker compose -f docker-compose.ecosystem.yml --profile demo up -d copilot-api-demo`, then open
+  # http://localhost:3021/?api=http://localhost:3022 : same services, but a simulated model that invents a figure.
+  copilot-api-demo:
+    profiles: ["demo"]
+    build: .
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@copilot-db:5432/copilot
+      PORT: "3022"
+      CORS_ORIGINS: http://localhost:3021
+      CONNECTOR_MODE: live
+      LEDGER_URL: http://ledger-api:3000
+      STOCK_URL: http://stock-api:3000
+      RECONCILE_URL: http://recon-api:3003
+      FRAUD_URL: http://fraud-api:8000
+      PROCURE_URL: http://proc-api:3010
+      LLM_PROVIDER: hallucinating-demo
+    ports: ["3022:3022"]
+    depends_on: [copilot-api]
   copilot-web:
     build: { context: ./web, args: { NEXT_PUBLIC_API_URL: http://localhost:3020 } }
     ports: ["3021:3021"]

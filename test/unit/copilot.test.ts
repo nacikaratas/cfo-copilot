@@ -4,6 +4,7 @@ import { ToolExecutor } from '../../src/application/tool-executor';
 import { NotFoundError, UpstreamError, ValidationError } from '../../src/domain/errors';
 import { noCache } from '../../src/infrastructure/db/pg-tool-cache';
 import { FakeLlm } from '../../src/infrastructure/llm/fake-llm';
+import { HallucinatingDemoLlm } from '../../src/infrastructure/llm/hallucinating-demo-llm';
 import { McpClientGateway } from '../../src/infrastructure/mcp/in-memory-gateway';
 import { createMcpServer } from '../../src/infrastructure/mcp/server';
 import { LlmProvider } from '../../src/domain/agent';
@@ -180,4 +181,20 @@ describe('copilot agent loop (through a real MCP client/server pair)', () => {
     expect(a.answer).toContain('I can answer questions about');
     expect(audit.calls).toEqual([]);
   });
+
+  it.each([
+    ['What is our cash position?', ['1,250,000.00', '18.5%']],
+    ['Nakit durumumuz ne?', ['1.250.000,00', '%18,5']],
+  ])(
+    'the hallucinating demo model is caught in both languages (%s)',
+    async (question, invented) => {
+      const { copilot } = await setup(new HallucinatingDemoLlm());
+      const a = await copilot.ask(question);
+      expect(a.fallback).toBe(true);
+      expect(a.rejectedNumbers).toEqual(invented);
+      expect(a.answer).not.toContain('1.250.000');
+      expect(a.answer).not.toContain('1,250,000');
+      expect(a.grounding.grounded).toBe(true);
+    },
+  );
 });

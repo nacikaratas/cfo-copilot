@@ -15,8 +15,9 @@ const schema = z.object({
   RECONCILE_URL: url.default('http://localhost:4103'),
   FRAUD_URL: url.default('http://localhost:4104'),
   PROCURE_URL: url.default('http://localhost:4105'),
-  /** `fake` = deterministic offline planner (no key); `openai` = any OpenAI-compatible endpoint with tool calling. */
-  LLM_PROVIDER: z.enum(['fake', 'openai']).default('fake'),
+  /** `fake` = deterministic offline planner (no key); `openai` = any OpenAI-compatible endpoint with tool calling;
+   * `hallucinating-demo` = simulates a model that invents a figure, to demonstrate the grounding guard. */
+  LLM_PROVIDER: z.enum(['fake', 'openai', 'hallucinating-demo']).default('fake'),
   LLM_BASE_URL: url.default('https://generativelanguage.googleapis.com/v1beta/openai'),
   LLM_API_KEY: z.string().default(''),
   LLM_MODEL: z.string().default('gemini-2.0-flash'),

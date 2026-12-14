@@ -14,6 +14,7 @@ import { PgAuditLog } from './infrastructure/db/pg-audit';
 import { PgConversations } from './infrastructure/db/pg-conversations';
 import { PgToolCache } from './infrastructure/db/pg-tool-cache';
 import { FakeLlm } from './infrastructure/llm/fake-llm';
+import { HallucinatingDemoLlm } from './infrastructure/llm/hallucinating-demo-llm';
 import { OpenAiCompatLlm } from './infrastructure/llm/openai-compat';
 import { McpClientGateway } from './infrastructure/mcp/in-memory-gateway';
 import { createMcpServer } from './infrastructure/mcp/server';
@@ -34,6 +35,7 @@ export interface Runtime {
 }
 
 export function createLlm(config: AppConfig): LlmProvider {
+  if (config.LLM_PROVIDER === 'hallucinating-demo') return new HallucinatingDemoLlm();
   return config.LLM_PROVIDER === 'openai'
     ? new OpenAiCompatLlm({
         baseUrl: config.LLM_BASE_URL,
