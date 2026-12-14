@@ -1,0 +1,114 @@
+# cfo-copilot EXPLAIN report (2026-12-14T15:15:44.119Z, PostgreSQL undefined)
+
+tool_calls rows: 500000
+
+## SLO query (24 h window): index-only scan on the covering index
+
+```
+SELECT tool, count(*), count(*) FILTER (WHERE status = 'error') AS errors,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) AS p50,
+       percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms) AS p95
+  FROM tool_calls WHERE created_at > now() - interval '24 hours' GROUP BY tool ORDER BY tool
+
+
+GroupAggregate  (cost=2920.49..3223.97 rows=6 width=52) (actual time=14.390..18.385 rows=6 loops=1)
+  Group Key: tool
+  Buffers: shared hit=11 read=226
+  ->  Sort  (cost=2920.49..2963.83 rows=17337 width=27) (actual time=13.398..14.136 rows=17282 loops=1)
+        Sort Key: tool
+        Sort Method: quicksort  Memory: 1714kB
+        Buffers: shared hit=3 read=226
+        ->  Index Only Scan using tool_calls_slo_idx on tool_calls  (cost=0.43..1699.83 rows=17337 width=27) (actual time=0.172..8.906 rows=17282 loops=1)
+              Index Cond: (created_at > (now() - '24:00:00'::interval))
+              Heap Fetches: 0
+              Buffers: shared hit=3 read=226
+Planning:
+  Buffers: shared hit=74
+Planning Time: 0.706 ms
+Execution Time: 18.615 ms
+```
+
+## SLO query without the covering index (index scans disabled)
+
+```
+SELECT tool, count(*), count(*) FILTER (WHERE status = 'error') AS errors,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) AS p50,
+       percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms) AS p95
+  FROM tool_calls WHERE created_at > now() - interval '24 hours' GROUP BY tool ORDER BY tool
+-- with: SET LOCAL enable_indexscan = off; SET LOCAL enable_indexonlyscan = off; SET LOCAL enable_bitmapscan = off;
+
+GroupAggregate  (cost=13442.89..15722.22 rows=6 width=52) (actual time=31.200..36.231 rows=6 loops=1)
+  Group Key: tool
+  Buffers: shared hit=8408
+  ->  Gather Merge  (cost=13442.89..15462.07 rows=17337 width=27) (actual time=30.199..32.032 rows=17282 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=8408
+        ->  Sort  (cost=12442.87..12460.93 rows=7224 width=27) (actual time=24.314..24.551 rows=5761 loops=3)
+              Sort Key: tool
+              Sort Method: quicksort  Memory: 1714kB
+              Buffers: shared hit=8408
+              Worker 0:  Sort Method: quicksort  Memory: 25kB
+              Worker 1:  Sort Method: quicksort  Memory: 25kB
+              ->  Parallel Seq Scan on tool_calls  (cost=0.00..11979.86 rows=7224 width=27) (actual time=14.207..22.823 rows=5761 loops=3)
+                    Filter: (created_at > (now() - '24:00:00'::interval))
+                    Rows Removed by Filter: 160907
+                    Buffers: shared hit=8334
+Planning Time: 0.097 ms
+Execution Time: 36.551 ms
+```
+
+## Recent failures: partial index (only failed rows)
+
+```
+SELECT tool, error, created_at FROM tool_calls WHERE status = 'error' ORDER BY created_at DESC LIMIT 20
+
+
+Limit  (cost=0.28..1.33 rows=20 width=38) (actual time=0.037..0.061 rows=20 loops=1)
+  Buffers: shared hit=22
+  ->  Index Scan using tool_calls_failures_idx on tool_calls  (cost=0.28..129.03 rows=2450 width=38) (actual time=0.036..0.059 rows=20 loops=1)
+        Buffers: shared hit=22
+Planning:
+  Buffers: shared hit=8
+Planning Time: 0.180 ms
+Execution Time: 0.078 ms
+```
+
+## Recent failures without the partial index
+
+```
+SELECT tool, error, created_at FROM tool_calls WHERE status = 'error' ORDER BY created_at DESC LIMIT 20
+-- with: SET LOCAL enable_indexscan = off; SET LOCAL enable_indexonlyscan = off; SET LOCAL enable_bitmapscan = off;
+
+Limit  (cost=11965.38..11967.71 rows=20 width=38) (actual time=22.655..31.297 rows=20 loops=1)
+  Buffers: shared hit=8408
+  ->  Gather Merge  (cost=11965.38..12203.63 rows=2042 width=38) (actual time=22.652..31.290 rows=20 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=8408
+        ->  Sort  (cost=10965.36..10967.91 rows=1021 width=38) (actual time=18.984..18.985 rows=20 loops=3)
+              Sort Key: created_at DESC
+              Sort Method: top-N heapsort  Memory: 26kB
+              Buffers: shared hit=8408
+              Worker 0:  Sort Method: top-N heapsort  Memory: 26kB
+              Worker 1:  Sort Method: top-N heapsort  Memory: 26kB
+              ->  Parallel Seq Scan on tool_calls  (cost=0.00..10938.19 rows=1021 width=38) (actual time=0.051..18.659 rows=833 loops=3)
+                    Filter: (status = 'error'::text)
+                    Rows Removed by Filter: 165835
+                    Buffers: shared hit=8334
+Planning Time: 0.083 ms
+Execution Time: 31.319 ms
+```
+
+## Relation sizes
+
+```
+tool_calls                 65 MB
+tool_calls_failures_idx    96 kB
+tool_calls_pkey            17 MB
+tool_calls_slo_idx         79 MB
+```
+
+## Cache single flight
+
+50 concurrent identical calls, upstream takes 200 ms: upstream calls = 1, wall time = 482 ms
